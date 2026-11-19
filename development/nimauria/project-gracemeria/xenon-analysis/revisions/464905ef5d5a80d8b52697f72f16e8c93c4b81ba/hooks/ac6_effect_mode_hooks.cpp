@@ -34,6 +34,7 @@
 #include <bit>
 #include <cstdint>
 #include <cstdio>
+#include <exception>
 #include <mutex>
 
 #include "xenon/cpu/runtime.hpp"
@@ -83,13 +84,28 @@ std::atomic<std::uint64_t> g_unmatched{};
 std::atomic<std::uint64_t> g_dropped{};
 std::atomic<std::uint64_t> g_key_conflicts{};
 std::atomic<std::uint64_t> g_unknown_draws{};
+std::atomic<std::uint64_t> g_recorded{};
 std::atomic<bool> g_reported_active{};
 
-// A job is an effect manager iff its vtable's +4 slot is the dispatcher.
+// A job is an effect manager iff its vtable's +4 slot is the dispatcher. The
+// job may live in any guest heap - where the manager is allocated depends on
+// the runtime's allocator, and the reference's 0x82000000-0xC0000000 window
+// excluded it here, so no job was ever recorded and the fix never ran. Only
+// the vtable must lie in the executable image. A job that cannot be read is
+// not a manager.
 [[nodiscard]] bool is_effect_manager(ExecutionContext& context, GuestAddress job) {
-  if (job < 0x82000000u || job >= 0xC0000000u) return false;
-  const auto vtable = context.memory.read32_be(job);
-  return in_image(vtable) && context.memory.read32_be(vtable + 4u) == kDispatcher;
+  if (job < 0x10000u) return false;
+  try {
+    const auto vtable = context.memory.read32_be(job);
+    return in_image(vtable) && context.memory.read32_be(vtable + 4u) == kDispatcher;
+  } catch (const std::exception&) {
+    return false;
+  }
+}
+
+// Power-of-two occurrences (1, 2, 4, ...) are reported.
+[[nodiscard]] bool report_occurrence(std::uint64_t count) noexcept {
+  return count != 0u && (count & (count - 1u)) == 0u;
 }
 
 }  // namespace
@@ -115,6 +131,11 @@ void ac6EffectModeSubmitHook(ExecutionContext& context) {
   if (slot.pending) g_dropped.fetch_add(1u, std::memory_order_relaxed);
   slot = {job, arg, mode, true};
   g_table.next = (g_table.next + 1u) % g_table.entries.size();
+  if (g_recorded.fetch_add(1u, std::memory_order_relaxed) == 0u)
+    std::fprintf(stderr,
+                 "[Gracemeria] effect-mode: recording effect job submissions (first: manager "
+                 "0x%08X arg 0x%08X mode %u)\n",
+                 job, arg, mode);
 }
 
 // Dispatcher entry: r3 = manager, r4 = arg (dt's float bits). Returns true
@@ -136,7 +157,14 @@ bool ac6EffectModeDispatchHook(ExecutionContext& context) {
     }
   }
   if (!found) {
-    g_unmatched.fetch_add(1u, std::memory_order_relaxed);
+    // Reported, so a dispatch the submit hook never saw cannot go unnoticed.
+    const auto unmatched = g_unmatched.fetch_add(1u, std::memory_order_relaxed) + 1u;
+    if (report_occurrence(unmatched))
+      std::fprintf(stderr,
+                   "[Gracemeria] effect-mode: dispatch of manager 0x%08X arg 0x%08X has no "
+                   "recorded submit (%llu unmatched, %llu recorded); running the original\n",
+                   self, arg, static_cast<unsigned long long>(unmatched),
+                   static_cast<unsigned long long>(g_recorded.load(std::memory_order_relaxed)));
     return false;
   }
   const auto live = context.memory.read32_be(self + kModeOffset);

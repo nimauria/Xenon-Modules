@@ -1891,7 +1891,23 @@
     {
       "address": 2183071224,
       "description": "midasm_hook registers=[r31]",
-      "nativeReplacementIdentity": "ac6PresentTimingHook"
+      "kind": "instruction",
+      "nativeReplacementIdentity": "ac6PresentTimingHook",
+      "symbol": "ac6PresentTimingHook"
+    },
+    {
+      "address": 2183068896,
+      "description": "game-clock step routine entry (clock probe)",
+      "kind": "instruction",
+      "nativeReplacementIdentity": "ac6ClockCallerProbeHook",
+      "symbol": "ac6ClockCallerProbeHook"
+    },
+    {
+      "address": 2183069048,
+      "description": "game-clock step after the cap at 100 (clock probe)",
+      "kind": "instruction",
+      "nativeReplacementIdentity": "ac6ClockStepProbeHook",
+      "symbol": "ac6ClockStepProbeHook"
     },
     {
       "address": 2183069488,
@@ -2092,6 +2108,49 @@
       "nativeReplacementIdentity": "ac6CutsceneResyncHookEM",
       "onTrue": "return",
       "symbol": "ac6CutsceneResyncHookEM"
+    },
+    {
+      "address": 2184388920,
+      "description": "ApplyFrameRate entry: holds the front end the game asks to run at 60 fps at the 30 fps cadence its per-frame scripts are timed for",
+      "kind": "instruction",
+      "nativeReplacementIdentity": "ac6FrameRateHoldHook",
+      "symbol": "ac6FrameRateHoldHook"
+    },
+    {
+      "address": 2183344648,
+      "description": "Player flight update entry: selects the input profile's flight context while the flight simulation runs",
+      "kind": "instruction",
+      "nativeReplacementIdentity": "ac6FlightInputHook",
+      "symbol": "ac6FlightInputHook"
+    },
+    {
+      "address": 2182971060,
+      "description": "Main loop's frame-end call: marks the frame end the worker release is held in",
+      "kind": "instruction",
+      "nativeReplacementIdentity": "ac6FrameHandoffLoopEndHook",
+      "symbol": "ac6FrameHandoffLoopEndHook"
+    },
+    {
+      "address": 2182971064,
+      "description": "After the main loop's frame end: clears the mark",
+      "kind": "instruction",
+      "nativeReplacementIdentity": "ac6FrameHandoffLoopEndDoneHook",
+      "symbol": "ac6FrameHandoffLoopEndDoneHook"
+    },
+    {
+      "address": 2184422928,
+      "description": "Render worker release (request manager state 1): held during the main loop's frame end",
+      "kind": "instruction",
+      "nativeReplacementIdentity": "ac6FrameHandoffReleaseHook",
+      "onTrue": "return",
+      "symbol": "ac6FrameHandoffReleaseHook"
+    },
+    {
+      "address": 2184388072,
+      "description": "Main loop's call after the frame slot advance: makes the held worker release",
+      "kind": "instruction",
+      "nativeReplacementIdentity": "ac6FrameHandoffAdvanceHook",
+      "symbol": "ac6FrameHandoffAdvanceHook"
     }
   ],
   "identity": {
