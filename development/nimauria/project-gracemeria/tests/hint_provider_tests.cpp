@@ -25,17 +25,17 @@ int main() {
   // setjmp, longjmp and the two register save/restore ladders.
   assert(hint_set.runtime_helpers.size() == 4);
   assert(hint_set.indirect_calls.size() == 2);
-  // The 34 migrated midasm hooks plus Gracemeria's six own host-timing
-  // hooks (effect mode x2, cutscene resync x2, frame-rate hold, flight input)
-  // and its two game-clock probes.
-  assert(hint_set.hooks.size() == 42);
+  // The 34 migrated midasm hooks plus Gracemeria's ten own host-timing
+  // hooks (effect mode x2, cutscene resync x2, frame-rate hold, flight input,
+  // frame hand-off x4) and its two game-clock probes.
+  assert(hint_set.hooks.size() == 46);
   // hooks.json enables the twelve storage-order hooks and seven host-timing
   // hooks (the six above and the migrated present-timing site), each as an
   // instruction hook named after itself; the rest stay metadata. The effect
   // dispatcher and both cutscene Exec hooks stand in for their whole
   // function, so they return to the caller.
   std::size_t instruction_hooks = 0, storage_hooks = 0, returning_hooks = 0, pacing_hooks = 0,
-              probe_hooks = 0;
+              probe_hooks = 0, handoff_hooks = 0;
   for (const auto& hook : hint_set.hooks) {
     if (hook.kind != xenon::recomp::analysis::HookKind::Instruction) continue;
     ++instruction_hooks;
@@ -55,6 +55,17 @@ int main() {
       assert((hook.symbol == "ac6FrameRateHoldHook" && hook.address == 0x82332138u) ||
              (hook.symbol == "ac6FlightInputHook" && hook.address == 0x82233208u) ||
              (hook.symbol == "ac6PresentTimingHook" && hook.address == 0x821F05F8u));
+    } else if (hook.symbol.rfind("ac6FrameHandoff", 0) == 0) {
+      // The render worker's release (0x8233A610) is held during the main
+      // loop's frame end and made after the frame slot advances.
+      ++handoff_hooks;
+      const bool release = hook.symbol == "ac6FrameHandoffReleaseHook";
+      assert(hook.on_true == (release ? xenon::recomp::analysis::HookAction::Return
+                                      : xenon::recomp::analysis::HookAction::Continue));
+      assert((hook.symbol == "ac6FrameHandoffLoopEndHook" && hook.address == 0x821D7EB4u) ||
+             (hook.symbol == "ac6FrameHandoffLoopEndDoneHook" && hook.address == 0x821D7EB8u) ||
+             (release && hook.address == 0x8233A610u) ||
+             (hook.symbol == "ac6FrameHandoffAdvanceHook" && hook.address == 0x82331DE8u));
     } else if (hook.symbol == "ac6ClockCallerProbeHook" || hook.symbol == "ac6ClockStepProbeHook") {
       // Read-only probes of the game-clock step routine: they never end it.
       ++probe_hooks;
@@ -69,8 +80,8 @@ int main() {
              (hook.symbol == "ac6CutsceneResyncHookEM" && hook.address == 0x821856F8u));
     }
   }
-  assert(instruction_hooks == 21 && storage_hooks == 12 && returning_hooks == 3 && pacing_hooks == 3 &&
-         probe_hooks == 2);
+  assert(instruction_hooks == 25 && storage_hooks == 12 && returning_hooks == 3 && pacing_hooks == 3 &&
+         probe_hooks == 2 && handoff_hooks == 4);
   {
     std::vector<std::filesystem::path> sources;
     std::string sources_error;
@@ -78,6 +89,7 @@ int main() {
     std::vector<std::string> names;
     for (const auto& source : sources) names.push_back(source.filename().string());
     assert((names == std::vector<std::string>{"ac6_cutscene_resync_hooks.cpp", "ac6_effect_mode_hooks.cpp",
+                                              "ac6_frame_handoff_hooks.cpp",
                                               "ac6_frame_pacing_hooks.cpp", "ac6_guest_call.cpp",
                                               "ac6_storage_order_hooks.cpp"}));
   }

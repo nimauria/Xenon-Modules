@@ -479,6 +479,43 @@
       "classification": "host-timing-fix",
       "enabled": true,
       "rationale": "Selects the input profile's flight context (Ace Combat 7 keyboard and mouse layout) while the player's flight simulation runs; menus keep the menu context."
+    },
+    {
+      "address": 2182971060,
+      "name": "ac6FrameHandoffLoopEndHook",
+      "registers": [],
+      "jumpAddressOnTrue": null,
+      "classification": "host-timing-fix",
+      "enabled": true,
+      "rationale": "Marks the main loop's frame end (bl 0x82331E78) so ac6FrameHandoffReleaseHook holds the render worker's release made inside it."
+    },
+    {
+      "address": 2182971064,
+      "name": "ac6FrameHandoffLoopEndDoneHook",
+      "registers": [],
+      "jumpAddressOnTrue": null,
+      "classification": "host-timing-fix",
+      "enabled": true,
+      "rationale": "Ends the frame-end mark set by ac6FrameHandoffLoopEndHook."
+    },
+    {
+      "address": 2184422928,
+      "name": "ac6FrameHandoffReleaseHook",
+      "registers": [],
+      "jumpAddressOnTrue": null,
+      "onTrue": "return",
+      "classification": "host-timing-fix",
+      "enabled": true,
+      "rationale": "The worker's 2D-layer callbacks read the frame slot [0x826E4DD0] assuming the main loop has advanced it (0x821D7ECC); the console's scheduling always let the main thread advance it first, a PC host does not, and the 2D layers then draw from the previous frame's vertices. The release made in the main loop's frame end is held."
+    },
+    {
+      "address": 2184388072,
+      "name": "ac6FrameHandoffAdvanceHook",
+      "registers": [],
+      "jumpAddressOnTrue": null,
+      "classification": "host-timing-fix",
+      "enabled": true,
+      "rationale": "Makes the release ac6FrameHandoffReleaseHook held, now that the frame slot has advanced (the console's order). GRACEMERIA_FRAME_HANDOFF_ORDER=0 keeps the game's order."
     }
   ]
 }

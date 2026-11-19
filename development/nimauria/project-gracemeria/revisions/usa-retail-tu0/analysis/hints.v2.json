@@ -1721,6 +1721,26 @@
       "address": 2183344648,
       "description": "Player flight update entry: selects the input profile's flight context while the flight simulation runs",
       "nativeReplacementIdentity": "ac6FlightInputHook"
+    },
+    {
+      "address": 2182971060,
+      "description": "Main loop's frame-end call: marks the frame end the worker release is held in",
+      "nativeReplacementIdentity": "ac6FrameHandoffLoopEndHook"
+    },
+    {
+      "address": 2182971064,
+      "description": "After the main loop's frame end: clears the mark",
+      "nativeReplacementIdentity": "ac6FrameHandoffLoopEndDoneHook"
+    },
+    {
+      "address": 2184422928,
+      "description": "Render worker release (request manager state 1): held during the main loop's frame end",
+      "nativeReplacementIdentity": "ac6FrameHandoffReleaseHook"
+    },
+    {
+      "address": 2184388072,
+      "description": "Main loop's call after the frame slot advance: makes the held worker release",
+      "nativeReplacementIdentity": "ac6FrameHandoffAdvanceHook"
     }
   ],
   "identity": {

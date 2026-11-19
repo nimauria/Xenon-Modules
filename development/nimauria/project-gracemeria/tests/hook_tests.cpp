@@ -33,6 +33,10 @@ bool ac6CutsceneResyncHookEM(ExecutionContext& context);
 void ac6FrameRateHoldHook(ExecutionContext& context);
 void ac6FlightInputHook(ExecutionContext& context);
 void ac6PresentTimingHook(ExecutionContext& context);
+void ac6FrameHandoffLoopEndHook(ExecutionContext& context);
+void ac6FrameHandoffLoopEndDoneHook(ExecutionContext& context);
+bool ac6FrameHandoffReleaseHook(ExecutionContext& context);
+void ac6FrameHandoffAdvanceHook(ExecutionContext& context);
 
 namespace {
 
@@ -44,6 +48,7 @@ constexpr GuestAddress kDispatcher = 0x822B3248u;
 constexpr GuestAddress kExecDD = 0x82184460u;
 constexpr GuestAddress kExecEM = 0x821856F8u;
 constexpr GuestAddress kCallerReturn = 0x82400010u;
+constexpr GuestAddress kWorkerRelease = 0x8233A610u;
 
 struct Call {
   GuestAddress target{};
@@ -81,6 +86,7 @@ NativeCompiledEntry lookup(void*, ExecutionContext&, GuestAddress target, Compil
     case kModeOneStep: return &recorded_function<kModeOneStep>;
     case kExecDD: return &hooked_exec<kExecDD, ac6CutsceneResyncHookDD>;
     case kExecEM: return &hooked_exec<kExecEM, ac6CutsceneResyncHookEM>;
+    case kWorkerRelease: return &hooked_exec<kWorkerRelease, ac6FrameHandoffReleaseHook>;
     default: return nullptr;
   }
 }
@@ -406,6 +412,45 @@ void test_flight_selects_the_flight_controls() {
   std::cout << "  [PASS] the flight controls follow the player's flight update\n";
 }
 
+// The main loop's frame end releases the render worker; the release is held
+// until the frame slot has advanced (0x82331DE8), then made with the same
+// request manager. Releases outside the loop's frame end run at once.
+void test_worker_release_waits_for_the_slot_advance() {
+  Guest guest;
+  g_calls.clear();
+  constexpr std::uint64_t kManager = 0x82700000u;
+
+  // Outside the main loop's frame end (boot, loading): not held.
+  guest.state.gpr[3] = kManager;
+  assert(!ac6FrameHandoffReleaseHook(guest.context));
+
+  // The loop's frame end: held, and a second release in it runs at once.
+  ac6FrameHandoffLoopEndHook(guest.context);
+  guest.state.gpr[3] = kManager;
+  assert(ac6FrameHandoffReleaseHook(guest.context));
+  guest.state.gpr[3] = kManager + 0x100u;
+  assert(!ac6FrameHandoffReleaseHook(guest.context));
+  ac6FrameHandoffLoopEndDoneHook(guest.context);
+  assert(g_calls.empty());
+
+  // After the slot advance: the held release is made, once.
+  guest.state.lr = kCallerReturn;
+  guest.state.gpr[3] = 0u;
+  ac6FrameHandoffAdvanceHook(guest.context);
+  assert(g_calls.size() == 1u);
+  assert(g_calls[0].target == kWorkerRelease && g_calls[0].r3 == kManager);
+  assert(guest.state.lr == kCallerReturn);
+  ac6FrameHandoffAdvanceHook(guest.context);
+  assert(g_calls.size() == 1u);
+
+  // A frame end that releases nothing leaves nothing to make.
+  ac6FrameHandoffLoopEndHook(guest.context);
+  ac6FrameHandoffLoopEndDoneHook(guest.context);
+  ac6FrameHandoffAdvanceHook(guest.context);
+  assert(g_calls.size() == 1u);
+  std::cout << "  [PASS] the render worker is released after the frame slot advances\n";
+}
+
 }  // namespace
 
 int main() {
@@ -421,5 +466,6 @@ int main() {
   test_cutscene_frames_run_an_odd_number_of_ticks();
   test_front_end_is_held_at_thirty();
   test_flight_selects_the_flight_controls();
+  test_worker_release_waits_for_the_slot_advance();
   return 0;
 }

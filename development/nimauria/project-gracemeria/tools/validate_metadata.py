@@ -10,8 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 # lacks the title update's storage-order reordering (Europe Rev 1 already
 # contains it) and carries the host-timing fixes; Europe's are not ported yet.
 REVISIONS = [
-    ("usa-retail-tu0", "531C30BE", "NTSC-U", 42,
-     {"base-executable-fix": 12, "host-timing-fix": 7, "diagnostic-probe": 2}),
+    ("usa-retail-tu0", "531C30BE", "NTSC-U", 46,
+     {"base-executable-fix": 12, "host-timing-fix": 11, "diagnostic-probe": 2}),
     ("eur-retail-rev1", "0379EFB3", "PAL", 34, {}),
 ]
 # Hook classes that may run: title-update fixes, fixes for races and clock

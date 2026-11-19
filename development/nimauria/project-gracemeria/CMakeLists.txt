@@ -124,6 +124,7 @@ if(GRACEMERIA_BUILD_TESTS)
     "${GRACEMERIA_US_HOOKS}/ac6_effect_mode_hooks.cpp"
     "${GRACEMERIA_US_HOOKS}/ac6_cutscene_resync_hooks.cpp"
     "${GRACEMERIA_US_HOOKS}/ac6_frame_pacing_hooks.cpp"
+    "${GRACEMERIA_US_HOOKS}/ac6_frame_handoff_hooks.cpp"
     "${GRACEMERIA_US_HOOKS}/ac6_guest_call.cpp")
   target_link_libraries(gracemeria_hook_tests PRIVATE Xenon::CPU)
   add_test(NAME gracemeria_hook_tests COMMAND gracemeria_hook_tests)
