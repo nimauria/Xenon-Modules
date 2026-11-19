@@ -11,6 +11,8 @@
 //   revisions/<effective-image-hash>/hooks/*.cpp  (the revision's hook sources)
 //   revisions/<effective-image-hash>/rendering.json  (from <revision>/rendering/, when present:
 //     the temporal rendering profile Xenon reads at launch, xenon/gpu/temporal_profile.hpp)
+//   revisions/<effective-image-hash>/input.json  (from <revision>/input/, when present: the
+//     keyboard/mouse contexts Xenon reads at launch, xenon/input/module_input_profile.hpp)
 //
 // Each analysis.json is exactly what Ac6HintProvider supplies for that
 // revision - hooks.json policy applied, identity stamped - so the launcher
@@ -29,6 +31,7 @@
 #include "gracemeria/hint_provider.hpp"
 #include "xenon/core/json.hpp"
 #include "xenon/gpu/temporal_profile.hpp"
+#include "xenon/input/module_input_profile.hpp"
 #include "xenon/recomp/analysis_schema_json.hpp"
 
 namespace {
@@ -162,6 +165,11 @@ int main(int argc, char** argv) {
       text << in.rdbuf();
       std::string rendering_error;
       (void)xenon::gpu::parse_temporal_render_profile(text.str(), &rendering_error);
+      // Its memory section too (AC6 declares resolveReadback "onRequest":
+      // the game never reads what it resolves with the CPU, and the
+      // reference port runs with resolve readback off).
+      if (rendering_error.empty())
+        (void)xenon::gpu::parse_rendering_resolve_readback(text.str(), &rendering_error);
       if (!in || !rendering_error.empty()) {
         std::cerr << "gracemeria-export-analysis: " << rendering.string() << ": "
                   << (rendering_error.empty() ? "cannot read" : rendering_error) << "\n";
@@ -170,10 +178,28 @@ int main(int argc, char** argv) {
       std::filesystem::copy_file(rendering, target / xenon::gpu::kRenderingProfileFile,
                                  std::filesystem::copy_options::overwrite_existing);
     }
+    // The revision's keyboard/mouse contexts, checked with Xenon's parser.
+    const auto input_profile = dir / "input" / xenon::input::kModuleInputProfileFile;
+    const bool has_input = std::filesystem::exists(input_profile);
+    if (has_input) {
+      std::ifstream in(input_profile, std::ios::binary);
+      std::ostringstream text;
+      text << in.rdbuf();
+      std::string input_error;
+      const auto parsed = xenon::input::parse_module_input_profile(text.str(), &input_error);
+      if (!in || !parsed) {
+        std::cerr << "gracemeria-export-analysis: " << input_profile.string() << ": "
+                  << (input_error.empty() ? "cannot read" : input_error) << "\n";
+        return 2;
+      }
+      std::filesystem::copy_file(input_profile, target / xenon::input::kModuleInputProfileFile,
+                                 std::filesystem::copy_options::overwrite_existing);
+    }
     revisions.append(xenon::core::JsonValue(hash_text));
     std::cout << dir.filename().string() << " -> revisions/" << hash_text << " ("
               << hints.functions.size() << " functions, " << hook_sources.size() << " hook sources"
-              << (has_rendering ? ", rendering profile" : "") << ")\n";
+              << (has_rendering ? ", rendering profile" : "") << (has_input ? ", input profile" : "")
+              << ")\n";
   }
 
   auto manifest = xenon::core::JsonValue::make_object();

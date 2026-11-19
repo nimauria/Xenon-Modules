@@ -10,12 +10,15 @@ ROOT = Path(__file__).resolve().parents[1]
 # lacks the title update's storage-order reordering (Europe Rev 1 already
 # contains it) and carries the host-timing fixes; Europe's are not ported yet.
 REVISIONS = [
-    ("usa-retail-tu0", "531C30BE", "NTSC-U", 38, {"base-executable-fix": 12, "host-timing-fix": 4}),
+    ("usa-retail-tu0", "531C30BE", "NTSC-U", 42,
+     {"base-executable-fix": 12, "host-timing-fix": 7, "diagnostic-probe": 2}),
     ("eur-retail-rev1", "0379EFB3", "PAL", 34, {}),
 ]
-# Hook classes that may run: title-update fixes, and fixes for races and
-# clock drift a PC host exposes. Enhancements and research probes may not.
-ENABLED_CLASSES = ("base-executable-fix", "host-timing-fix")
+# Hook classes that may run: title-update fixes, fixes for races and clock
+# drift a PC host exposes, and diagnostic probes - read-only and off unless
+# their environment switch is set (named *ProbeHook, rationale saying so).
+# Enhancements may not.
+ENABLED_CLASSES = ("base-executable-fix", "host-timing-fix", "diagnostic-probe")
 
 def fail(msg: str):
     raise SystemExit(f"metadata validation failed: {msg}")
@@ -48,7 +51,11 @@ def check_revision(manifest, directory: str, media: str, hook_count: int, enable
     # routine in the revision's hooks/.
     enabled = [h for h in hooks["hooks"] if h.get("enabled")]
     if any(h["classification"] not in ENABLED_CLASSES for h in enabled):
-        fail(where + "only base-executable-fix and host-timing-fix hooks may be enabled")
+        fail(where + "only base-executable-fix, host-timing-fix and diagnostic-probe hooks may be enabled")
+    for h in enabled:
+        if h["classification"] == "diagnostic-probe" and (
+                not h["name"].endswith("ProbeHook") or "Read-only, opt-in" not in h.get("rationale", "")):
+            fail(where + f"diagnostic probe {h['name']} must be a read-only, opt-in *ProbeHook")
     for classification in ENABLED_CLASSES:
         count = sum(h["classification"] == classification for h in enabled)
         if count != enabled_expected.get(classification, 0):

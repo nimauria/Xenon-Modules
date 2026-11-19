@@ -52,13 +52,29 @@
     {
       "address": 2183071224,
       "name": "ac6PresentTimingHook",
-      "registers": [
-        "r31"
-      ],
+      "registers": [],
       "jumpAddressOnTrue": null,
-      "classification": "optional-enhancement",
-      "enabled": false,
-      "rationale": "Frame pacing/60 FPS behavior from AC6_recomp; requires a stable Xenon title-hook ABI before reimplementation"
+      "classification": "host-timing-fix",
+      "enabled": true,
+      "rationale": "Once per presented frame: returns the keyboard and mouse to the input profile's menu context a quarter of a second after the player's flight simulation stops (pause, cutscene, results)."
+    },
+    {
+      "address": 2183068896,
+      "name": "ac6ClockCallerProbeHook",
+      "registers": [],
+      "jumpAddressOnTrue": null,
+      "classification": "diagnostic-probe",
+      "enabled": true,
+      "rationale": "Read-only, opt-in (GRACEMERIA_CLOCK_PROBE=1): counts the callers of the game-clock step routine 0x821EFCE0 to find why missions run about twice real time."
+    },
+    {
+      "address": 2183069048,
+      "name": "ac6ClockStepProbeHook",
+      "registers": [],
+      "jumpAddressOnTrue": null,
+      "classification": "diagnostic-probe",
+      "enabled": true,
+      "rationale": "Read-only, opt-in (GRACEMERIA_CLOCK_PROBE=1): logs the step 0x821EFCE0 computes (r8, capped at 100), its inputs (r30 elapsed ticks, r3 frequency, r29 divisor, r10 ticks per unit), the timer struct (r31) and the measured time-base rate."
     },
     {
       "address": 2183069488,
@@ -445,6 +461,24 @@
       "classification": "host-timing-fix",
       "enabled": true,
       "rationale": "Same resync for the in-mission story cutscene sequencer."
+    },
+    {
+      "address": 2184388920,
+      "name": "ac6FrameRateHoldHook",
+      "registers": [],
+      "jumpAddressOnTrue": null,
+      "classification": "host-timing-fix",
+      "enabled": true,
+      "rationale": "Front-end scenes the game returns to after a cutscene (briefing, hangar, debriefing) ask for 60 fps but step their scripted animation, map motion and narration a fixed amount per frame; at 60 they play twice as fast and the narration and music cues overlap. The hook holds every 60 fps request at the 30 fps cadence, rate struct included, so the animation player stays consistent."
+    },
+    {
+      "address": 2183344648,
+      "name": "ac6FlightInputHook",
+      "registers": [],
+      "jumpAddressOnTrue": null,
+      "classification": "host-timing-fix",
+      "enabled": true,
+      "rationale": "Selects the input profile's flight context (Ace Combat 7 keyboard and mouse layout) while the player's flight simulation runs; menus keep the menu context."
     }
   ]
 }

@@ -1,0 +1,6 @@
+{
+  "schema": "xenon.rendering.v1",
+  "memory": {
+    "resolveReadback": "onRequest"
+  }
+}

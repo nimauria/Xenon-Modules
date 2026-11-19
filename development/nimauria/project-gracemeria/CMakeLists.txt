@@ -77,7 +77,7 @@ target_link_libraries(gracemeria-import-coverage PRIVATE Xenon::Core)
 # gracemeria-xenon-analysis` refreshes it, and gracemeria_xenon_analysis_tests
 # fails while it is stale.
 add_executable(gracemeria-export-analysis src/tools/export_xenon_analysis.cpp)
-target_link_libraries(gracemeria-export-analysis PRIVATE gracemeria_analysis Xenon::Recomp Xenon::Graphics)
+target_link_libraries(gracemeria-export-analysis PRIVATE gracemeria_analysis Xenon::Recomp Xenon::Graphics Xenon::Input)
 target_compile_definitions(gracemeria-export-analysis PRIVATE
   GRACEMERIA_REVISIONS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/revisions")
 add_custom_target(gracemeria-xenon-analysis
@@ -123,6 +123,7 @@ if(GRACEMERIA_BUILD_TESTS)
   add_executable(gracemeria_hook_tests tests/hook_tests.cpp
     "${GRACEMERIA_US_HOOKS}/ac6_effect_mode_hooks.cpp"
     "${GRACEMERIA_US_HOOKS}/ac6_cutscene_resync_hooks.cpp"
+    "${GRACEMERIA_US_HOOKS}/ac6_frame_pacing_hooks.cpp"
     "${GRACEMERIA_US_HOOKS}/ac6_guest_call.cpp")
   target_link_libraries(gracemeria_hook_tests PRIVATE Xenon::CPU)
   add_test(NAME gracemeria_hook_tests COMMAND gracemeria_hook_tests)

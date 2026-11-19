@@ -1,11 +1,16 @@
 // Behaviour of the US revision's host-timing hooks, run against a FlatMemory
 // guest whose "compiled functions" are recorders standing in for AC6's code.
 
+#include <array>
 #include <bit>
 #include <cassert>
+#include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <iostream>
+#include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 #include "xenon/cpu/flat_memory.hpp"
@@ -25,6 +30,9 @@ void ac6EffectModeSubmitHook(ExecutionContext& context);
 bool ac6EffectModeDispatchHook(ExecutionContext& context);
 bool ac6CutsceneResyncHookDD(ExecutionContext& context);
 bool ac6CutsceneResyncHookEM(ExecutionContext& context);
+void ac6FrameRateHoldHook(ExecutionContext& context);
+void ac6FlightInputHook(ExecutionContext& context);
+void ac6PresentTimingHook(ExecutionContext& context);
 
 namespace {
 
@@ -97,17 +105,30 @@ class TestRuntime final : public xenon::cpu::RuntimeServices {
     state.gpr[3] = g_audio_tic;
     return true;
   }
+  // The input contexts the hooks selected, in order.
+  std::vector<std::string> input_contexts;
+  const xenon::cpu::ModuleServicesV1* module_services() noexcept override { return &services_; }
+
+ private:
+  static std::int32_t set_input_context(void* self, const char* name) {
+    static_cast<TestRuntime*>(self)->input_contexts.emplace_back(name ? name : "");
+    return 0;
+  }
+  xenon::cpu::ModuleServicesV1 services_{xenon::cpu::ModuleServicesV1::kAbiVersion,
+                                         sizeof(xenon::cpu::ModuleServicesV1), this,
+                                         &TestRuntime::set_input_context};
 };
 
 struct Guest {
-  xenon::cpu::FlatMemory memory{0x01000000u, 0x82000000u};
-  TestRuntime runtime;
-  CpuState state{};
-  ExecutionContext context{state, memory, runtime};
-  Guest() {
+  explicit Guest(std::uint32_t size = 0x01000000u, GuestAddress base = 0x82000000u)
+      : memory{size, base} {
     context.compiled_lookup = &lookup;
     state.lr = kCallerReturn;
   }
+  xenon::cpu::FlatMemory memory;
+  TestRuntime runtime;
+  CpuState state{};
+  ExecutionContext context{state, memory, runtime};
 };
 
 // An effect manager: its vtable's +4 slot is the dispatcher and its +0x100
@@ -202,20 +223,44 @@ void test_non_effect_jobs_are_not_recorded() {
   guest.memory.write32_be(kJob, 0x82013000u);
   submit(guest, kJob, 5u, 0u);
   assert(!dispatch(guest, kJob, 5u) && g_calls.empty());
-  // Heap jobs outside the image and data range are skipped without reads.
+  // A job that cannot be read (outside this guest's memory) is not a
+  // manager, and is not recorded.
   guest.state.gpr[5] = 0x00001000u;
   guest.state.gpr[6] = 0;
   ac6EffectModeSubmitHook(guest.context);
+  assert(!dispatch(guest, 0x00001000u, 0u) && g_calls.empty());
   std::cout << "  [PASS] only effect-manager jobs are recorded\n";
 }
 
-std::size_t run_exec(Guest& guest, bool (*hook)(ExecutionContext&), std::uint64_t r3) {
+// Regression: the manager may live in any guest heap. The submit filter only
+// took jobs between 0x82000000 and 0xC0000000 (the reference runtime's
+// layout), so on Xenon no effect job was ever recorded and every dispatch ran
+// the racy original - the fix never took effect in any session.
+void test_manager_in_any_heap_is_recorded() {
+  Guest guest{0x03000000u, 0x80000000u};
+  constexpr GuestAddress kHeapManager = 0x80100000u;  // below the old window
+  make_manager(guest, kHeapManager, kVtableX360, kDrawX360);
+  submit(guest, kHeapManager, 0x77u, 0u);
+  submit(guest, kHeapManager, 0x78u, 2u);
+  assert(dispatch(guest, kHeapManager, 0x77u));
+  assert(g_calls.size() == 1 && g_calls[0].target == kUpdate);
+  assert(dispatch(guest, kHeapManager, 0x78u));
+  assert(g_calls.size() == 1 && g_calls[0].target == kDrawX360);
+  std::cout << "  [PASS] a manager outside the image's address window is recorded\n";
+}
+
+// One frame: Exec's caller passes the frame's step in f1 (1/30 s at the
+// 360's cadence).
+std::size_t run_exec(Guest& guest, bool (*hook)(ExecutionContext&), std::uint64_t r3,
+                     double step = 1.0 / 30.0) {
   guest.state.gpr[3] = r3;
+  guest.state.set_fpr(1, step);
   guest.state.lr = kCallerReturn;
   g_calls.clear();
   assert(hook(guest.context));
   assert(guest.state.lr == kCallerReturn);
-  for (const auto& call : g_calls) assert(call.r3 == r3);  // every tick from Exec's own inputs
+  for (const auto& call : g_calls)  // every tick from Exec's own inputs
+    assert(call.r3 == r3 && (call.f1 == step || (std::isnan(step) && std::isnan(call.f1))));
   return g_calls.size();
 }
 
@@ -237,12 +282,71 @@ void test_cutscene_timeline_catches_up_with_its_audio() {
   // frame's tick -> 2 catch-up ticks.
   g_audio_tic += 1600u * 3u;
   assert(run_exec(guest, ac6CutsceneResyncHookDD, 0x2222u) == 3u);
-  // A long stall catches up at most 3 extra ticks per frame, and the rest on
+  // A long stall catches up at most 4 extra ticks per frame, and the rest on
   // the following frames.
   g_audio_tic += 1600u * 20u;
-  assert(run_exec(guest, ac6CutsceneResyncHookDD, 0x3333u) == 4u);
-  assert(run_exec(guest, ac6CutsceneResyncHookDD, 0x3333u) == 4u);
+  assert(run_exec(guest, ac6CutsceneResyncHookDD, 0x3333u) == 5u);
+  assert(run_exec(guest, ac6CutsceneResyncHookDD, 0x3333u) == 5u);
   std::cout << "  [PASS] the cutscene timeline catches up with its audio, bounded per frame\n";
+}
+
+// Regression: the sequencer flips its double-buffered render state on every
+// tick, so a frame must run an odd number of ticks. Three catch-up ticks (four
+// in all) showed the renderer the other buffer - AC6 cutscenes flickered to
+// the previous shot at every cut. A deficit of 3 now catches up 2, and the
+// remaining tick follows with the next frame's pair.
+void test_cutscene_frames_run_an_odd_number_of_ticks() {
+  Guest guest;
+  g_audio_tic = 48000u;
+  // The other sequencer runs first, so the EM session below starts fresh.
+  assert(run_exec(guest, ac6CutsceneResyncHookDD, 0x5555u) == 1u);
+  assert(run_exec(guest, ac6CutsceneResyncHookEM, 0x5555u) == 1u);
+  // Audio four steps past the anchor, one step issued since: 3 behind, of
+  // which 2 are caught up.
+  g_audio_tic += 1600u * 4u;
+  assert(run_exec(guest, ac6CutsceneResyncHookEM, 0x5555u) == 3u);
+  // Audio two more steps on: 2 behind (1 left over + 1 new).
+  g_audio_tic += 1600u * 2u;
+  assert(run_exec(guest, ac6CutsceneResyncHookEM, 0x5555u) == 3u);
+  // A large deficit takes the largest even catch-up, never an odd one.
+  g_audio_tic += 1600u * 9u;
+  const auto ticks = run_exec(guest, ac6CutsceneResyncHookEM, 0x5555u);
+  assert(ticks == 5u && ticks % 2u == 1u);
+  std::cout << "  [PASS] every frame of a cutscene runs an odd number of ticks\n";
+}
+
+// Regression (AC6 briefing and hangar played fast; the opening cutscene ran
+// 582 extra steps, ~19 s ahead of its soundtrack): Exec advances its timeline
+// by the frame's measured time in f1, so a slow frame's step already covers
+// the audio that passed. The deficit was counted in 1/30 s ticks, which lag
+// the audio at any rate under 30 fps, and each catch-up call then added a
+// second slow frame's worth of time.
+void test_slow_frames_whose_steps_keep_pace_run_no_catch_up() {
+  Guest guest;
+  g_audio_tic = 48000u;
+  // A fresh DD session (the previous test left EM running), anchored here.
+  assert(run_exec(guest, ac6CutsceneResyncHookDD, 0x6666u, 0.075) == 1u);
+  // The briefing's ~13 fps: each frame 0.075 s of audio and a 0.075 s step,
+  // with the caller's timer jitter around it, for 40 frames (3 s; the old
+  // count saw 2.25 ticks of deficit per frame).
+  constexpr std::array<double, 4> kJitter{0.0, 0.004, -0.003, -0.001};
+  for (std::uint32_t frame = 0; frame < 40u; ++frame) {
+    const double step = 0.075 + kJitter[frame % kJitter.size()];
+    g_audio_tic += static_cast<std::uint32_t>(step * 48000.0);
+    assert(run_exec(guest, ac6CutsceneResyncHookDD, 0x6666u, step) == 1u);
+  }
+  // A hitch the step does not pass on whole: 0.3 s of audio, a 0.075 s step,
+  // leaves the timeline 3 steps behind -> 2 catch-up calls of that step.
+  g_audio_tic += 14400u;
+  assert(run_exec(guest, ac6CutsceneResyncHookDD, 0x6666u, 0.075) == 3u);
+  // The one step still owed is jitter-sized: no more catch-up.
+  g_audio_tic += 3600u;
+  assert(run_exec(guest, ac6CutsceneResyncHookDD, 0x6666u, 0.075) == 1u);
+  // A step that measures nothing (zero, NaN) catches nothing up.
+  g_audio_tic += 48000u;
+  assert(run_exec(guest, ac6CutsceneResyncHookDD, 0x6666u, 0.0) == 1u);
+  assert(run_exec(guest, ac6CutsceneResyncHookDD, 0x6666u, std::nan("")) == 1u);
+  std::cout << "  [PASS] slow frames whose steps keep pace with the audio run no catch-up\n";
 }
 
 void test_cutscene_sequencer_change_starts_a_new_session() {
@@ -256,6 +360,52 @@ void test_cutscene_sequencer_change_starts_a_new_session() {
   std::cout << "  [PASS] each sequencer is anchored to the audio clock when it starts\n";
 }
 
+// The game's frame-rate struct (0x827BE1F0): fps, vblank rate, 0, vblanks per frame.
+constexpr GuestAddress kFrameRate = 0x827BE1F0u;
+
+void set_frame_rate(Guest& guest, std::uint32_t fps, std::uint32_t interval) {
+  guest.memory.write32_be(kFrameRate, fps);
+  guest.memory.write32_be(kFrameRate + 4u, 60u);
+  guest.memory.write32_be(kFrameRate + 8u, 0u);
+  guest.memory.write32_be(kFrameRate + 12u, interval);
+}
+
+void test_front_end_is_held_at_thirty() {
+  Guest guest;
+  // The briefing and hangar ask for 60: held at 30, fps included, so the
+  // animation player's per-frame step matches the cadence.
+  set_frame_rate(guest, 60u, 1u);
+  ac6FrameRateHoldHook(guest.context);
+  assert(guest.memory.read32_be(kFrameRate + 12u) == 2u);
+  assert(guest.memory.read32_be(kFrameRate) == 30u);
+  // Missions and cutscenes (30) and anything slower are the game's own.
+  set_frame_rate(guest, 30u, 2u);
+  ac6FrameRateHoldHook(guest.context);
+  assert(guest.memory.read32_be(kFrameRate + 12u) == 2u && guest.memory.read32_be(kFrameRate) == 30u);
+  set_frame_rate(guest, 20u, 3u);
+  ac6FrameRateHoldHook(guest.context);
+  assert(guest.memory.read32_be(kFrameRate + 12u) == 3u && guest.memory.read32_be(kFrameRate) == 20u);
+  std::cout << "  [PASS] a 60 fps front end is held at 30, slower rates are untouched\n";
+}
+
+void test_flight_selects_the_flight_controls() {
+  Guest guest;
+  ac6PresentTimingHook(guest.context);  // nothing to leave yet
+  assert(guest.runtime.input_contexts.empty());
+  ac6FlightInputHook(guest.context);
+  ac6FlightInputHook(guest.context);
+  ac6PresentTimingHook(guest.context);  // still flying
+  assert((guest.runtime.input_contexts == std::vector<std::string>{"flight"}));
+  // The flight update stopped (pause, cutscene, results): back to the menus.
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  ac6PresentTimingHook(guest.context);
+  ac6PresentTimingHook(guest.context);
+  assert((guest.runtime.input_contexts == std::vector<std::string>{"flight", "menu"}));
+  ac6FlightInputHook(guest.context);
+  assert(guest.runtime.input_contexts.back() == "flight");
+  std::cout << "  [PASS] the flight controls follow the player's flight update\n";
+}
+
 }  // namespace
 
 int main() {
@@ -264,7 +414,12 @@ int main() {
   test_effect_mode_one_and_no_dispatch();
   test_effect_draw_follows_the_manager_class();
   test_non_effect_jobs_are_not_recorded();
+  test_manager_in_any_heap_is_recorded();
   test_cutscene_timeline_catches_up_with_its_audio();
   test_cutscene_sequencer_change_starts_a_new_session();
+  test_slow_frames_whose_steps_keep_pace_run_no_catch_up();
+  test_cutscene_frames_run_an_odd_number_of_ticks();
+  test_front_end_is_held_at_thirty();
+  test_flight_selects_the_flight_controls();
   return 0;
 }

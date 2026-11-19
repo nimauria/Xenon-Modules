@@ -1538,6 +1538,16 @@
       "nativeReplacementIdentity": "ac6PresentTimingHook"
     },
     {
+      "address": 2183068896,
+      "description": "game-clock step routine entry (clock probe)",
+      "nativeReplacementIdentity": "ac6ClockCallerProbeHook"
+    },
+    {
+      "address": 2183069048,
+      "description": "game-clock step after the cap at 100 (clock probe)",
+      "nativeReplacementIdentity": "ac6ClockStepProbeHook"
+    },
+    {
       "address": 2183069488,
       "description": "midasm_hook registers=[r10] jump_address_on_true=0x821eff74",
       "nativeReplacementIdentity": "ac6PresentIntervalHook"
@@ -1701,6 +1711,16 @@
       "address": 2182633208,
       "description": "CX360DemoManagerEM::Exec entry: runs Exec plus bounded catch-up ticks while the cutscene timeline trails its audio",
       "nativeReplacementIdentity": "ac6CutsceneResyncHookEM"
+    },
+    {
+      "address": 2184388920,
+      "description": "ApplyFrameRate entry: holds the front end the game asks to run at 60 fps at the 30 fps cadence its per-frame scripts are timed for",
+      "nativeReplacementIdentity": "ac6FrameRateHoldHook"
+    },
+    {
+      "address": 2183344648,
+      "description": "Player flight update entry: selects the input profile's flight context while the flight simulation runs",
+      "nativeReplacementIdentity": "ac6FlightInputHook"
     }
   ],
   "identity": {

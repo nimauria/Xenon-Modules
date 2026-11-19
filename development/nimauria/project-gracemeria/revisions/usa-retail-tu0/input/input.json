@@ -1,0 +1,75 @@
+{
+  "schema": "xenon.input.v1",
+  "keyboard": {
+    "initialContext": "menu",
+    "contexts": [
+      {
+        "name": "menu",
+        "keys": [
+          ["W", "DpadUp"], ["Up", "DpadUp"],
+          ["S", "DpadDown"], ["Down", "DpadDown"],
+          ["A", "DpadLeft"], ["Left", "DpadLeft"],
+          ["D", "DpadRight"], ["Right", "DpadRight"],
+          ["Space", "ButtonA"],
+          ["Escape", "ButtonB"], ["Backspace", "ButtonB"],
+          ["Enter", "Start"],
+          ["Tab", "Back"],
+          ["Q", "LeftShoulder"], ["E", "RightShoulder"],
+          ["R", "ButtonX"], ["F", "ButtonY"]
+        ],
+        "mouseButtons": [
+          ["Left", "ButtonA"],
+          ["Right", "ButtonB"]
+        ]
+      },
+      {
+        "name": "flight",
+        "keys": [
+          ["1", "LeftStickUp"],
+          ["3", "LeftStickDown"],
+          ["A", "LeftStickLeft"],
+          ["D", "LeftStickRight"],
+          ["Q", "LeftShoulder"],
+          ["E", "RightShoulder"],
+          ["W", "RightTrigger"],
+          ["S", "LeftTrigger"],
+          ["2", "LeftTrigger"], ["2", "RightTrigger"],
+          ["LeftControl", "ButtonA"],
+          ["Space", "ButtonB"],
+          ["C", "Back"],
+          ["Numpad8", "RightStickUp"],
+          ["Numpad2", "RightStickDown"],
+          ["Numpad4", "RightStickLeft"],
+          ["Numpad6", "RightStickRight"],
+          ["Z", "LeftShoulder"], ["Z", "RightShoulder"],
+          ["X", "LeftShoulder"], ["X", "RightShoulder"],
+          ["V", "RightThumb"],
+          ["R", "ButtonX"],
+          ["Tab", "ButtonY"],
+          ["Escape", "Start"],
+          ["Enter", "Start"],
+          ["Up", "DpadUp"],
+          ["Down", "DpadDown"],
+          ["Left", "DpadLeft"],
+          ["Right", "DpadRight"],
+          ["G", "LeftThumb"]
+        ],
+        "mouseButtons": [
+          ["Left", "ButtonA"],
+          ["Right", "ButtonB"],
+          ["Middle", "Back"]
+        ],
+        "mouse": {
+          "stick": "left",
+          "sensitivityX": 1.5,
+          "sensitivityY": 1.5,
+          "invertX": false,
+          "invertY": true,
+          "smoothing": 0.035,
+          "antiDeadzone": 0.15,
+          "alternateStickKey": "LeftAlt"
+        }
+      }
+    ]
+  }
+}
